@@ -211,6 +211,12 @@ ios = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path.home() / 
 def q(s): return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 assert {f for _, needs, _ in RECIPES for f in needs} == set(FOODS), "unused food"
 assert set(MEALS) == {n for n, _, _ in RECIPES}
+# The full instructions replace the one-line summaries above.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+from steps import STEPS
+assert set(STEPS) == set(MEALS), set(STEPS) ^ set(MEALS)
+RECIPES = [(n, f, STEPS[n]) for n, f, _ in RECIPES]
 for _, needs, _ in RECIPES:
     assert all(n in FOODS for n in needs), needs
 
