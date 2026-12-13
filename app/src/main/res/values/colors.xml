@@ -1,0 +1,11 @@
+<resources>
+    <color name="brand">#0B66E4</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="brand_soft">#E3EEFD</color>
+    <color name="on_brand_soft">#06336F</color>
+    <color name="page">#F4F6F9</color>
+    <color name="card">#FFFFFF</color>
+    <color name="ink">#111827</color>
+    <color name="ink_soft">#5B6475</color>
+    <color name="line">#DDE2EA</color>
+</resources>

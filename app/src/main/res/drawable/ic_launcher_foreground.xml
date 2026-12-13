@@ -1,0 +1,13 @@
+<!-- Made by tools/icon.swift in the iOS project. Do not edit by hand. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="53" android:translateY="1" android:scaleX="0.82" android:scaleY="0.82">
+        <path android:fillColor="#E5484D" android:pathData="M66,27 C70,23 78,26 77,35 C77,42 72,48 66,46 C60,48 55,42 55,35 C54,26 62,23 66,27 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M70,30 C72,30 74,32 74,35 C72,34 70,33 70,30 Z" />
+        <path android:fillColor="#2FA24C" android:pathData="M65,26 C65,20 70,17 76,18 C75,23 71,26 65,26 Z" />
+        <path android:fillColor="#E8B77A" android:pathData="M32,44 L76,44 L79,83 C79,86 77,88 74,88 L34,88 C31,88 29,86 29,83 Z" />
+        <path android:fillColor="#D9A263" android:pathData="M67,44 L76,44 L79,83 C79,86 77,88 74,88 L71,88 Z" />
+        <path android:fillColor="#C98F52" android:pathData="M31,36 L35,33 L39,36 L43,33 L47,36 L51,33 L55,36 L59,33 L63,36 L67,33 L71,36 L75,33 L77,36 L77,47 L31,47 Z" />
+        <path android:fillColor="#B37A40" android:pathData="M31,47 L77,47 L77,50 L31,50 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M53,77 C46,72 41,68 41,63 C41,59 44,57 47,57 C50,57 52,59 53,61 C54,59 56,57 59,57 C62,57 65,59 65,63 C65,68 60,72 53,77 Z" />
+    </group>
+</vector>

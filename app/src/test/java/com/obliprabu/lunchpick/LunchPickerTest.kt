@@ -1,0 +1,104 @@
+package com.obliprabu.lunchpick
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LunchPickerTest {
+    private val everything = LunchData.foods.map { it.id }.toSet()
+
+    private fun all(rules: Rules) = Meal.entries.flatMap { LunchPicker.ideas(it, everything, rules) }
+
+    @Test
+    fun nothingPickedGivesNothing() {
+        assertTrue(LunchPicker.ideas(Meal.LUNCH, emptySet(), Rules()).isEmpty())
+    }
+
+    @Test
+    fun fullMatchesComeFirst() {
+        val ideas = LunchPicker.ideas(Meal.LUNCH, setOf("bread", "cheese"), Rules())
+        assertEquals("Grilled cheese", ideas.first().dish.name)
+        assertTrue(ideas.first().missing.isEmpty())
+        assertTrue(ideas.all { it.missing.size <= LunchPicker.MAX_MISSING })
+    }
+
+    @Test
+    fun allergensAreNeverSuggestedEvenAsExtras() {
+        for (allergen in LunchData.foods.flatMap { it.allergens }.toSet()) {
+            val bad = LunchData.foods.filter { allergen in it.allergens }.map { it.id }.toSet()
+            val ideas = all(Rules(blockedAllergens = setOf(allergen)))
+            assertTrue(allergen, ideas.none { idea -> idea.dish.needs.any(bad::contains) })
+        }
+    }
+
+    @Test
+    fun blockedFoodIsNeverSuggested() {
+        for (food in everything) {
+            assertTrue(food, all(Rules(blockedFoods = setOf(food))).none { food in it.dish.needs })
+        }
+    }
+
+    @Test
+    fun everyDietHasChoicesForEveryMeal() {
+        val kinds = LunchData.foods.associate { it.id to it.kind }
+        for (diet in Diet.entries) {
+            for (meal in Meal.entries) {
+                val ideas = LunchPicker.ideas(meal, everything, Rules(diet))
+                assertTrue("${diet.title} ${meal.title}", ideas.size >= 3)
+                assertTrue(ideas.none { idea -> idea.dish.needs.any { kinds.getValue(it) in diet.excluded } })
+            }
+        }
+    }
+
+    @Test
+    fun glutenFoodsAreRelabelled() {
+        val bread = LunchData.foods.first { it.id == "bread" }
+        assertEquals("Gluten-free bread", bread.label(true))
+        assertEquals("Bread", bread.label(false))
+    }
+
+    @Test
+    fun addedFoodsAreCheckedAndFiltered() {
+        val kiwi = Food("a1", "Kiwi", "Fruit", emptySet(), "plant", "K")
+        val odd = Food("a2", "Odd", "Fruit", setOf("Moonbeams"), "plant", "O")
+        val fine = Dish("Kiwi cup", listOf("a1"), setOf("snack"), "Cut it up.")
+        val bad = Dish("Odd cup", listOf("a2"), setOf("snack"), "No.")
+        try {
+            Catalog.replace(listOf(kiwi, odd), listOf(fine, bad))
+            val names = LunchPicker.ideas(Meal.SNACK, setOf("a1", "a2"), Rules()).map { it.dish.name }
+            assertEquals(listOf("Kiwi cup"), names)
+            assertTrue(LunchPicker.ideas(Meal.SNACK, setOf("a1"), Rules(blockedFoods = setOf("a1"))).isEmpty())
+        } finally {
+            Catalog.replace(emptyList(), emptyList())
+        }
+    }
+
+    @Test
+    fun tiredMeansNoCooking() {
+        for (meal in Meal.entries) {
+            val ideas = LunchPicker.ideas(meal, everything, Rules(), maxEffort = 1)
+            assertTrue(meal.title, ideas.all { it.dish.effort == 1 })
+            if (meal != Meal.DINNER) assertTrue(meal.title, ideas.size >= 3)
+        }
+    }
+
+    @Test
+    fun everyRecipeHasStepsAndAmounts() {
+        assertTrue(LunchData.dishes.all { it.steps.isNotEmpty() })
+        assertTrue(LunchData.foods.all { it.amount.isNotEmpty() })
+    }
+
+    @Test
+    fun anotherIdeaLeavesOutWhatIsMissing() {
+        val first = LunchData.dishes.first { it.name == "Grilled cheese" }
+        val next = LunchPicker.another(first, setOf("bread"), Meal.LUNCH, everything, Rules(), 3)!!
+        assertTrue("bread" !in next.needs)
+        assertEquals(null, LunchPicker.another(first, everything, Meal.LUNCH, everything, Rules(), 3))
+    }
+
+    @Test
+    fun dataIsConsistent() {
+        assertEquals(LunchData.dishes.size, LunchData.dishes.map { it.name }.toSet().size)
+        assertTrue(LunchData.dishes.all { dish -> dish.needs.all(everything::contains) })
+    }
+}

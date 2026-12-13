@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // The real lock on the admin data: only this confirmed address can read it.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == "you@example.com"
+        && request.auth.token.email_verified == true;
+    }
+    function isMe(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Foods and dishes added from the dashboard: everyone reads, only the admin changes.
+    match /foods/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /dishes/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || isMe(uid);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['email', 'joined', 'lastSeen'])
+        && request.resource.data.email == request.auth.token.email;
+    }
+
+    match /feedback/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'text', 'created'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
+      allow read, delete: if isAdmin();
+    }
+  }
+}
