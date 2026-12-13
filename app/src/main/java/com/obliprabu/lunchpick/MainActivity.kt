@@ -593,6 +593,18 @@ class MainActivity : AppCompatActivity() {
             addUsualChips()
             add(labelWarning(), 12)
         }, 12)
+        page.add(primaryButton("Done picking?") {
+            AlertDialog.Builder(this)
+                .setTitle("Done picking?")
+                .setNegativeButton("Not yet", null)
+                .setPositiveButton("Yes") { _, _ ->
+                    AlertDialog.Builder(this)
+                        .setMessage("Go to the Meals tab at the bottom.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+                .show()
+        }, 20)
     }
 
     private fun feedbackCard(page: LinearLayout) {
