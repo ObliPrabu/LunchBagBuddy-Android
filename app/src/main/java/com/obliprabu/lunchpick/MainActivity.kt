@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.addCallback
@@ -348,8 +349,26 @@ class MainActivity : AppCompatActivity() {
             render()
         }.apply { isSingleLine = true }, 8)
 
+        page.add(plainButton("\uD83C\uDF0D Cuisine: ${store.cuisine.title}  \u25BE") {}.apply {
+            textSize = 18f
+            setOnClickListener { button ->
+                val menu = PopupMenu(this@MainActivity, button)
+                Cuisine.entries.forEach { menu.menu.add(0, it.ordinal, it.ordinal, it.title) }
+                menu.setOnMenuItemClickListener { item ->
+                    store.cuisine = Cuisine.entries[item.itemId]
+                    shown = null
+                    render()
+                    true
+                }
+                menu.show()
+            }
+        }, 12)
+
         val unsafe = LunchPicker.unsafeFoods(store.rules)
         val picked = store.set("picked") - unsafe
+        // The ordinary foods are in every cuisine; its own extras join them.
+        val cuisine = store.cuisine
+        fun offered(food: Food) = cuisine == Cuisine.ANY || food.cuisines.isEmpty() || cuisine.id in food.cuisines
         val usual = store.set("usual") - unsafe
 
         page.add(card {
@@ -369,7 +388,10 @@ class MainActivity : AppCompatActivity() {
             if (usual.isNotEmpty()) {
                 add(text("Tap some, or skip it to use what you normally give.", 17f, color = R.color.ink_soft), 4)
             }
-            val foods = Catalog.foods.filter { it.id !in unsafe && (!short || it.id in usual || it.id in picked) }
+            val foods = Catalog.foods.filter {
+                it.id !in unsafe && offered(it) &&
+                    (!short || it.id in usual || it.id in picked || (cuisine != Cuisine.ANY && cuisine.id in it.cuisines))
+            }
             for ((group, members) in foods.groupBy { it.group }) {
                 add(text(group, 13f, bold = true, color = R.color.ink_soft), 12)
                 add(chips(members.map { it.id to "${it.emoji} ${it.label(store.glutenFree)}" }, picked) { change("picked", it) }, 4)
@@ -400,6 +422,8 @@ class MainActivity : AppCompatActivity() {
         val ideas = findIdeas().filter { it.dish.name in names }
         if (ideas.isEmpty()) {
             val message = when {
+                cuisine != Cuisine.ANY ->
+                    "No ${cuisine.title} ${store.meal.title.lowercase()} fits. Try another meal, or a different answer above."
                 picked.isEmpty() && usual.isEmpty() -> "Pick at least one food first."
                 store.effort < 3 -> "Nothing that easy with these foods. Try adding a food, or pick a different answer above."
                 else -> "No ${store.meal.title.lowercase()} matches yet. Try another food or two."
@@ -421,7 +445,7 @@ class MainActivity : AppCompatActivity() {
     private fun findIdeas(): List<Idea> {
         val unsafe = LunchPicker.unsafeFoods(store.rules)
         val using = (store.set("picked") - unsafe).ifEmpty { store.set("usual") }
-        return LunchPicker.ideas(store.meal, using, store.rules, store.effort)
+        return LunchPicker.ideas(store.meal, using, store.rules, store.effort, store.cuisine)
     }
 
     /** Brings the first idea into view once the new screen has been laid out. */
@@ -525,7 +549,7 @@ class MainActivity : AppCompatActivity() {
             ?: Meal.entries.first { it.id in dish.meals }
         val have = store.set("picked") + store.set("usual") +
             dish.needs.filter { "food:$it" in ticked }
-        val next = LunchPicker.another(dish, missing, meal, have, store.rules, store.effort)
+        val next = LunchPicker.another(dish, missing, meal, have, store.rules, store.effort, store.cuisine.takeIf { it.id in dish.cuisines } ?: Cuisine.ANY)
         if (next == null) {
             toast("I couldn't find another one with what you have. Try tapping more foods on Meals.")
             return

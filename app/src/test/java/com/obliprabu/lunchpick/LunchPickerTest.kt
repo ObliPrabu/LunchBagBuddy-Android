@@ -97,6 +97,17 @@ class LunchPickerTest {
     }
 
     @Test
+    fun everyCuisineHasADishForEveryMeal() {
+        for (cuisine in Cuisine.entries.filter { it != Cuisine.ANY }) {
+            for (meal in Meal.entries) {
+                val ideas = LunchPicker.ideas(meal, emptySet(), Rules(), cuisine = cuisine)
+                assertTrue("${cuisine.title} ${meal.title}", ideas.isNotEmpty())
+                assertTrue(ideas.all { cuisine.id in it.dish.cuisines })
+            }
+        }
+    }
+
+    @Test
     fun dataIsConsistent() {
         assertEquals(LunchData.dishes.size, LunchData.dishes.map { it.name }.toSet().size)
         assertTrue(LunchData.dishes.all { dish -> dish.needs.all(everything::contains) })

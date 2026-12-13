@@ -34,6 +34,10 @@ class Store(context: Context) {
         get() = prefs.getInt("effort", 3)
         set(value) = prefs.edit().putInt("effort", value).apply()
 
+    var cuisine: Cuisine
+        get() = Cuisine.entries.firstOrNull { it.name == prefs.getString("cuisine", null) } ?: Cuisine.ANY
+        set(value) = prefs.edit().putString("cuisine", value.name).apply()
+
     var meal: Meal
         get() = Meal.entries.firstOrNull { it.name == prefs.getString("meal", null) } ?: Meal.LUNCH
         set(value) = prefs.edit().putString("meal", value.name).apply()

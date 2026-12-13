@@ -9,6 +9,8 @@ data class Food(
     val emoji: String,
     /** About how much one kid needs; empty for foods the admin added. */
     val amount: String = "",
+    /** The cuisines that bring this food; empty for the ordinary ones every cuisine has. */
+    val cuisines: Set<String> = emptySet(),
 ) {
     val hasGluten get() = "Gluten" in allergens
 
@@ -17,12 +19,27 @@ data class Food(
 }
 
 /** [effort]: 1 no cooking, 2 quick, 3 takes a while. */
-data class Dish(val name: String, val needs: List<String>, val meals: Set<String>, val how: String, val effort: Int = 2)
+data class Dish(val name: String, val needs: List<String>, val meals: Set<String>, val how: String, val effort: Int = 2, val cuisines: Set<String> = emptySet())
 
 enum class Diet(val title: String, val detail: String, val excluded: Set<String>) {
     EVERYTHING("Eats everything", "No food groups left out", emptySet()),
     VEGETARIAN("Vegetarian", "No meat or fish", setOf("meat", "fish")),
     VEGAN("Vegan", "No meat, fish, dairy or eggs", setOf("meat", "fish", "animal")),
+}
+
+/** [ANY] shows everything. */
+enum class Cuisine(val id: String, val title: String) {
+    ANY("", "Any"),
+    AMERICAN("american", "American"),
+    MEXICAN("mexican", "Mexican"),
+    ITALIAN("italian", "Italian"),
+    INDIAN("indian", "Indian"),
+    CHINESE("chinese", "Chinese"),
+    JAPANESE("japanese", "Japanese"),
+    KOREAN("korean", "Korean"),
+    MEDITERRANEAN("mediterranean", "Mediterranean"),
+    THAI("thai", "Thai"),
+    FILIPINO("filipino", "Filipino"),
 }
 
 enum class Meal(val id: String, val title: String) {
@@ -69,8 +86,11 @@ object LunchPicker {
      * Another dish to make when [missing] foods turn out not to be at home: the
      * best one that needs none of them, or null if there isn't one.
      */
-    fun another(current: Dish, missing: Set<String>, meal: Meal, have: Set<String>, rules: Rules, maxEffort: Int): Dish? =
-        ideas(meal, have - missing, rules.copy(blockedFoods = rules.blockedFoods + missing), maxEffort)
+    fun another(
+        current: Dish, missing: Set<String>, meal: Meal, have: Set<String>, rules: Rules, maxEffort: Int,
+        cuisine: Cuisine = Cuisine.ANY,
+    ): Dish? =
+        ideas(meal, have - missing, rules.copy(blockedFoods = rules.blockedFoods + missing), maxEffort, cuisine)
             .firstOrNull { it.dish.name != current.name }
             ?.dish
 
@@ -78,14 +98,24 @@ object LunchPicker {
      * Dishes for this meal that use at least one picked food, need at most
      * [MAX_MISSING] others, and contain nothing unsafe. The ones needing the
      * least extra shopping come first.
+     *
+     * Choosing a cuisine is asking to see its dishes, so those are all listed
+     * however much shopping they need.
      */
-    fun ideas(meal: Meal, picked: Set<String>, rules: Rules, maxEffort: Int = 3): List<Idea> {
+    fun ideas(
+        meal: Meal,
+        picked: Set<String>,
+        rules: Rules,
+        maxEffort: Int = 3,
+        cuisine: Cuisine = Cuisine.ANY,
+    ): List<Idea> {
         val unsafe = unsafeFoods(rules)
         val safePicked = picked - unsafe
         return Catalog.dishes
-            .filter { meal.id in it.meals && it.effort <= maxEffort && it.needs.none(unsafe::contains) && it.needs.any(safePicked::contains) }
+            .filter { meal.id in it.meals && it.effort <= maxEffort && it.needs.none(unsafe::contains) }
+            .filter { if (cuisine == Cuisine.ANY) it.needs.any(safePicked::contains) else cuisine.id in it.cuisines }
             .map { dish -> Idea(dish, dish.needs.filterNot(safePicked::contains)) }
-            .filter { it.missing.size <= MAX_MISSING }
+            .filter { cuisine != Cuisine.ANY || it.missing.size <= MAX_MISSING }
             .sortedWith(
                 compareBy<Idea> { it.missing.size }
                     .thenByDescending { it.dish.needs.size - it.missing.size }
