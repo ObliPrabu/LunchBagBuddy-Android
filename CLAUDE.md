@@ -9,3 +9,7 @@ Helps a parent decide what to give their kid (breakfast, lunch, snack, dinner) f
 - Picking rules live in `LunchPicker.kt` and `LunchPicker.swift`; change both together.
 - Android tests: `./gradlew testDebugUnitTest`. iOS logic tests: `./tests/run.sh` in the iOS folder.
 - Do not start emulators or simulators unless asked.
+
+## Public repos
+
+GitHub: `ObliPrabu/LunchBagBuddy-Android` and `ObliPrabu/LunchBagBuddy-iOS`, both public. Never commit the admin's email, `firestore.rules`, `Admin.plist` or the Firebase files. The `local-history` branch on this Mac holds the old history with the address in it: never push it.
