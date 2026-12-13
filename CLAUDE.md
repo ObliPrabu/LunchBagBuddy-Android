@@ -1,15 +1,35 @@
-# LunchBag Buddy
+# CLAUDE.md
 
-Shown to people as "LunchBag Buddy" (renamed 2026-12-12; an app called LunchPick already exists). Folders, code names and the app ID com.obliprabu.lunchpick keep the old name on purpose, so Firebase keeps working.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Helps a parent decide what to give their kid (breakfast, lunch, snack, dinner) from the foods they want to use. Diets, gluten-free, allergies, won't-eat list, favorites. No AI; works offline. Optional Google sign-in (Firebase Auth) or guest - the profile stays on the phone either way (no cloud sync). Setup: FIREBASE_SETUP.md. Never commit google-services.json or GoogleService-Info.plist.
+## What this is
 
-- Android (this folder, Kotlin). iOS (SwiftUI, xcodegen) is in `~/Downloads/LunchPick (iOS version)`.
-- Foods and lunches: edit `tools/recipes.py`, run it, and both apps' LunchData files are rewritten.
-- Picking rules live in `LunchPicker.kt` and `LunchPicker.swift`; change both together.
-- Android tests: `./gradlew testDebugUnitTest`. iOS logic tests: `./tests/run.sh` in the iOS folder.
-- Do not start emulators or simulators unless asked.
+LunchBag Buddy helps a parent decide what to give their kid (breakfast, lunch, snack, dinner). Shown to people as "LunchBag Buddy" (an app called LunchPick already exists); folders, code names and the app ID `com.obliprabu.lunchpick` keep the old name on purpose, so Firebase keeps working.
+
+Android (this folder, Kotlin, Views built in code) and iOS (SwiftUI, xcodegen) in `~/Downloads/LunchPick (iOS version)`. No AI. Meal ideas work offline.
+
+## Commands
+
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+python3 tools/recipes.py                          # regenerate both apps' food and dish data
+./gradlew testDebugUnitTest assembleDebug         # Android tests and build
+./gradlew testDebugUnitTest --tests "com.obliprabu.lunchpick.LunchPickerTest.tiredMeansNoCooking"
+./gradlew lintDebug
+```
+
+In the iOS folder: `./tests/run.sh` (rule checks on the Mac), `xcodegen generate` after adding files or editing `project.yml`, then `xcodebuild -project LunchPick.xcodeproj -scheme LunchPick -destination 'generic/platform=iOS' -derivedDataPath build/dd build`. `swift tools/icon.swift` redraws the logo for both apps.
+
+Do not start emulators or simulators unless asked.
+
+## How it fits together
+
+- **Data is generated.** Never edit `LunchData.kt` / `LunchData.swift`. `tools/recipes.py` holds the ordinary foods, dishes, meals, effort and amounts; `tools/steps.py` their step-by-step instructions (one sentence becomes one tick box); `tools/cuisines.py` the cuisine-only foods and dishes and which ordinary dishes belong to each cuisine.
+- **Rules** are in `LunchPicker.kt` and `LunchPicker.swift` (change both together): diet, allergies and won't-eat foods are absolute; "tired" limits effort; with no cuisine a dish needs a picked food and at most two extras, with a cuisine all its dishes show. Gluten-free filters nothing; gluten foods are relabelled.
+- **Admin additions** (`Catalog`) are foods and dishes stored in Firestore and merged on top. Anything with an unknown allergen or food type is dropped, so filters can be trusted. They have no cuisine.
+- **Online** (`Online`, `Account`): Google or email sign-in, or none. Stored online: account email and dates, feedback, admin additions. The child's diet, allergies and choices stay on the phone. The database rules (`firestore.rules`) are what actually protect admin data; the in-app admin check only hides screens.
+- Android is one Activity that redraws the whole screen from `Store` (SharedPreferences); iOS uses `Profile` as the matching store.
 
 ## Public repos
 
-GitHub: `ObliPrabu/LunchBagBuddy-Android` and `ObliPrabu/LunchBagBuddy-iOS`, both public. Never commit the admin's email, `firestore.rules`, `Admin.plist` or the Firebase files. The `local-history` branch on this Mac holds the old history with the address in it: never push it.
+`ObliPrabu/LunchBagBuddy-Android` and `ObliPrabu/LunchBagBuddy-iOS` are public. Ask before pushing. Never commit the admin's email, `firestore.rules`, `Admin.plist` or the Firebase files (see `FIREBASE_SETUP.md`). The `local-history` branch holds old history with the address in it: never push it.
