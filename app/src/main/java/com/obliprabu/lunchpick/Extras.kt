@@ -1,11 +1,13 @@
 package com.obliprabu.lunchpick
 
+import android.content.Intent
 import android.media.RingtoneManager
 import android.os.SystemClock
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.textfield.TextInputEditText
@@ -192,6 +194,7 @@ fun MainActivity.shoppingScreen(page: LinearLayout) {
         page.add(text("Nothing to buy. Add foods here, or from a dish or your week.", 17f, color = R.color.ink_soft), 12)
         return
     }
+    page.add(plainButton("Send the list") { sendShoppingList() }, 8)
     page.add(card {
         for (food in Catalog.foods.filter { it.id in list }) {
             add(MaterialCheckBox(context).apply {
@@ -258,4 +261,132 @@ fun MainActivity.timerButton(into: LinearLayout, key: String, minutes: Int) {
 fun MainActivity.stopTimer() {
     timerKey = null
     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+}
+
+// ---- search, sending the list, sharing, deleting ----
+
+fun MainActivity.openRecipe(dish: Dish) {
+    stopTimer()
+    cooking = dish.name
+    ticked.clear()
+    returnTo = scroll?.scrollY ?: 0
+    render(toTop = true)
+}
+
+fun MainActivity.searchDishes() {
+    val body = column().apply { setPadding(dp(24), dp(8), dp(24), dp(8)) }
+    val box = TextInputLayout(this).apply { hint = "Dish or food" }
+    val input = TextInputEditText(box.context).apply { isSingleLine = true }
+    box.addView(input)
+    body.add(box)
+    val results = column()
+    body.add(results)
+    val dialog = AlertDialog.Builder(this).setTitle("Search")
+        .setView(android.widget.ScrollView(this).apply { addView(body) })
+        .setNegativeButton("Close", null)
+        .show()
+    input.doAfterTextChanged { typed ->
+        results.removeAllViews()
+        val found = LunchPicker.search(typed.toString(), store.rules)
+        if (found.isEmpty() && !typed.isNullOrBlank()) results.add(text("Nothing found for this kid.", color = R.color.ink_soft))
+        for (dish in found.take(25)) {
+            results.add(plainButton(dish.name) { dialog.dismiss(); openRecipe(dish) }, 4)
+        }
+    }
+}
+
+fun MainActivity.sendShoppingList() {
+    val wanted = store.set("shopping") - store.set("bought")
+    val lines = Catalog.foods.filter { it.id in wanted }.joinToString("\n") { "- ${it.label(store.glutenFree)}" }
+    if (lines.isEmpty()) return toast("Nothing left to buy.")
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shopping list\n$lines")
+    startActivity(Intent.createChooser(send, "Send the list"))
+}
+
+fun MainActivity.familyCard(page: LinearLayout) {
+    if (Account.email(this) == null) return
+    fun after(problem: String?) {
+        if (problem != null) toast(problem)
+        restartSync()
+        render()
+    }
+    page.add(card {
+        addView(text("Share with another parent", 22f, bold = true))
+        val code = store.family
+        if (code == null) {
+            add(text("You'd both see and change the same kids, week and shopping list.", 16f, color = R.color.ink_soft), 4)
+            add(plainButton("Get a family code") { startSharing(store, ::after) }, 8, WRAP_CONTENT)
+            add(plainButton("I have a code") {
+                val box = TextInputLayout(context).apply { hint = "Family code"; setPadding(dp(24), dp(8), dp(24), 0) }
+                val input = TextInputEditText(box.context)
+                box.addView(input)
+                AlertDialog.Builder(context).setTitle("Join a family")
+                    .setMessage("Their kids and lists replace the ones on this device.")
+                    .setView(box).setNegativeButton("Cancel", null)
+                    .setPositiveButton("Join") { _, _ -> joinFamily(store, input.text.toString(), ::after) }
+                    .show()
+            }, 4, WRAP_CONTENT)
+        } else {
+            add(text(code.chunked(4).joinToString("-"), 24f, bold = true, color = R.color.brand), 8)
+            add(text("Anyone with this code can see and change your family, so only give it to the other parent.", 15f, color = R.color.ink_soft), 4)
+            add(plainButton("Send the code") {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "Our LunchBag Buddy family code: ${code.chunked(4).joinToString("-")}")
+                startActivity(Intent.createChooser(send, "Send the code"))
+            }, 8, WRAP_CONTENT)
+            add(plainButton("Stop sharing") {
+                confirm("Stop sharing? You keep a copy of the kids and lists.", "Stop") { stopSharing(store, ::after) }
+            }, 4, WRAP_CONTENT)
+        }
+    }, 12)
+}
+
+fun MainActivity.deleteButton(page: LinearLayout) {
+    val signedIn = Account.email(this) != null
+    page.add(plainButton(if (signedIn) "Delete my account and data" else "Delete my data") {
+        confirm("Delete your kids, allergies, favorites, week and shopping list? This can't be undone.", "Delete") {
+            Sync.stop(store)
+            fun finish(message: String) {
+                store.forget()
+                store.family = null
+                Account.signOut(this)
+                store.entered = false
+                tab = R.id.tab_meals
+                shown = null
+                render(toTop = true)
+                toast(message)
+            }
+            if (!signedIn) {
+                finish("Your data is deleted.")
+            } else {
+                toast("Deleting\u2026")
+                deleteAccount { message ->
+                    if (message.startsWith("Couldn't")) {
+                        toast(message)
+                        restartSync()
+                    } else {
+                        finish(message)
+                    }
+                }
+            }
+        }
+    }, 24)
+}
+
+fun MainActivity.reminderCard(page: LinearLayout) {
+    page.add(card {
+        addView(com.google.android.material.materialswitch.MaterialSwitch(context).apply {
+            text = "Evening reminder"
+            textSize = 19f
+            isChecked = store.remind
+            setOnCheckedChangeListener { _, on ->
+                if (on && android.os.Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+                }
+                store.remind = on
+                Reminder.schedule(context, on)
+            }
+        })
+        add(text("Around 6 pm: tomorrow's planned lunch.", 15f, color = R.color.ink_soft), 2)
+    }, 12)
 }

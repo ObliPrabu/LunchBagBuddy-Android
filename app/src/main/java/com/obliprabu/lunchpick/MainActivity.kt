@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
     private var step = 0
     /** Null on the welcome page, "in" or "up" on the sign-in and sign-up forms. */
     private var form: String? = null
-    private var tab = R.id.tab_meals
+    internal var tab = R.id.tab_meals
     /** The dish names on show, or null before anyone has asked for ideas. */
     internal var shown: ArrayList<String>? = null
     private var showMore = false
@@ -87,6 +87,7 @@ class MainActivity : AppCompatActivity() {
         Online.checkIn(this)
         startSync()
         reloadCatalog()
+        if (store.remind) Reminder.schedule(this, true)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -230,7 +231,7 @@ class MainActivity : AppCompatActivity() {
         val box = TextInputLayout(this).apply { hint = label }
         val input = TextInputEditText(box.context).apply {
             inputType = type
-            setAutofillHints(autofill)
+            if (android.os.Build.VERSION.SDK_INT >= 26) setAutofillHints(autofill)
         }
         box.addView(input)
         if (type and InputType.TYPE_TEXT_VARIATION_PASSWORD == InputType.TYPE_TEXT_VARIATION_PASSWORD) {
@@ -351,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         if (tags.isNotEmpty()) page.add(text(tags.joinToString("  •  "), 13f, bold = true, color = R.color.brand), 4)
 
         kidPicker(page)
+        page.add(plainButton("\uD83D\uDD0D Search dishes") { searchDishes() }, 8)
 
         page.add(chips(Meal.entries.map { it.name to it.title }, setOf(store.meal.name)) { name ->
             store.meal = Meal.valueOf(name)
@@ -477,6 +479,7 @@ class MainActivity : AppCompatActivity() {
         fun label(id: String) = foods.getValue(id).label(store.glutenFree).lowercase()
         addView(text(dish.needs.joinToString(" ") { foods.getValue(it).emoji }, 24f))
         add(text(dish.name, 20f, bold = true), 4)
+        add(text("\u23F1 About ${LunchPicker.dishMinutes(dish)} min", 14f, color = R.color.ink_soft), 2)
         if (missing != null) {
             val extra = if (missing.isEmpty()) "✓ You have everything"
             else "You also need: " + missing.joinToString { label(it) }
@@ -512,6 +515,7 @@ class MainActivity : AppCompatActivity() {
         }
         page.add(plainButton("Back") { back() }, 0, WRAP_CONTENT)
         page.add(text(dish.name, 28f, bold = true), 12)
+        page.add(text("\u23F1 About ${LunchPicker.dishMinutes(dish)} min", 16f, color = R.color.ink_soft), 2)
         val foods = Catalog.foods.associateBy { it.id }
         fun tick(key: String, label: String) = MaterialCheckBox(this).apply {
             text = label
@@ -626,6 +630,8 @@ class MainActivity : AppCompatActivity() {
             }, 12)
         }
         feedbackCard(page)
+        reminderCard(page)
+        familyCard(page)
         kidsCard(page)
         page.add(text("How ${store.name(store.kid)} eats", 18f, bold = true), 24)
         dietChoices(page)
@@ -651,6 +657,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 .show()
         }, 20)
+        deleteButton(page)
     }
 
     private fun feedbackCard(page: LinearLayout) {
@@ -712,6 +719,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    internal fun restartSync() = startSync()
+
     private fun startSync() {
         Sync.start(applicationContext, store) {
             if (!isDestroyed && form == null) {
@@ -719,6 +728,11 @@ class MainActivity : AppCompatActivity() {
                 render()
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LunchWidget.refresh(this)
     }
 
     override fun onDestroy() {

@@ -98,6 +98,11 @@ class Store(context: Context) {
 
     fun plan(day: String, dish: String?) = prefs.edit().putString(key("plan_$day"), dish).apply()
 
+    /** The code of the family this account shares, or null when it keeps its own. */
+    var family: String?
+        get() = prefs.getString("family", null)
+        set(value) = prefs.edit().putString("family", value).apply()
+
     // ---- the same on all your devices ----
 
     /** Everything that follows the account, in the shape iOS uses too. */
@@ -155,6 +160,22 @@ class Store(context: Context) {
         }
         listOf("kids", "kid", "shopping", "bought", "setUp").forEach { edit.remove(it) }
     }
+
+    /** "Name: dish" for each kid with a safe lunch planned that day. */
+    fun lunches(day: String): List<String> = kids.mapNotNull { id ->
+        val planned = prefs.getString(key("plan_$day", id), null) ?: return@mapNotNull null
+        fun list(name: String) = prefs.getStringSet(key(name, id), emptySet()).orEmpty()
+        val diet = Diet.entries.firstOrNull { it.name == prefs.getString(key("diet", id), null) } ?: Diet.EVERYTHING
+        val rules = Rules(diet, list("blockedFoods"), list("blockedAllergens"))
+        // A dish that can't be checked against the allergies isn't shown.
+        val dish = Catalog.dishes.firstOrNull { it.name == planned } ?: return@mapNotNull null
+        if (!LunchPicker.isSafe(dish, rules)) null else if (kids.size > 1) "${name(id)}: $planned" else planned
+    }
+
+    /** Whether this device reminds you at 6 pm about tomorrow's lunch. */
+    var remind: Boolean
+        get() = prefs.getBoolean("remind", false)
+        set(value) = prefs.edit().putBoolean("remind", value).apply()
 
     val rules get() = Rules(diet, set("blockedFoods"), set("blockedAllergens"))
 

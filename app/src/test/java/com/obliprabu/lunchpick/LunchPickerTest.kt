@@ -136,6 +136,15 @@ class LunchPickerTest {
     }
 
     @Test
+    fun timesAndSearch() {
+        assertEquals(5, LunchPicker.dishMinutes(LunchData.dishes.first { it.name == "Turkey sandwich" }))
+        assertTrue(LunchPicker.dishMinutes(LunchData.dishes.first { it.name == "Lentil soup" }) >= 30)
+        assertTrue(LunchPicker.search("grilled", Rules()).any { it.name == "Grilled cheese" })
+        assertTrue(LunchPicker.search("cheese", Rules(blockedAllergens = setOf("Dairy"))).isEmpty())
+        assertTrue(LunchPicker.search("  ", Rules()).isEmpty())
+    }
+
+    @Test
     fun dataIsConsistent() {
         assertEquals(LunchData.dishes.size, LunchData.dishes.map { it.name }.toSet().size)
         assertTrue(LunchData.dishes.all { dish -> dish.needs.all(everything::contains) })

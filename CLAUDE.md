@@ -33,3 +33,9 @@ Do not start emulators or simulators unless asked.
 ## Public repos
 
 `ObliPrabu/LunchBagBuddy-Android` and `ObliPrabu/LunchBagBuddy-iOS` are public. Ask before pushing. Never commit the admin's email, `firestore.rules`, `Admin.plist` or the Firebase files (see `FIREBASE_SETUP.md`). The `local-history` branch holds old history with the address in it: never push it.
+
+## Added 2026-12-14
+
+- Signed-in parents can share one family: `families/{code}` (12-letter code, rules allow get but not list). `Sync` follows the code stored in `profiles/{uid}.family`.
+- "Delete my data" removes the profile, user record, own feedback, owned family and the sign-in. Keep it covering any new online data.
+- Evening reminder and "Today's lunch" widget read the week plan; unsafe or unknown dishes are left out. The iOS widget gets its text through the app group `group.com.obliprabu.lunchbagbuddy` and is not in the Mac build.

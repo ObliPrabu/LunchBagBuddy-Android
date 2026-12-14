@@ -104,6 +104,24 @@ object LunchPicker {
         return if (Regex("""\b1 hour\b""").containsMatchIn(step)) 60 else null
     }
 
+    /** Roughly how long a dish takes: the timed steps plus a little for getting things ready. */
+    fun dishMinutes(dish: Dish): Int {
+        val total = dish.steps.sumOf { stepMinutes(it) ?: 0 } + if (dish.effort == 3) 10 else 5
+        return (total + 4) / 5 * 5
+    }
+
+    /** Safe dishes whose name, or one of whose foods, contains [query]. */
+    fun search(query: String, rules: Rules): List<Dish> {
+        val wanted = query.trim().lowercase()
+        if (wanted.isEmpty()) return emptyList()
+        val names = Catalog.foods.associate { it.id to it.name.lowercase() }
+        val unsafe = unsafeFoods(rules)
+        return Catalog.dishes
+            .filter { dish -> dish.needs.none(unsafe::contains) }
+            .filter { dish -> wanted in dish.name.lowercase() || dish.needs.any { wanted in names[it].orEmpty() } }
+            .sortedBy { it.name }
+    }
+
     fun isSafe(dish: Dish, rules: Rules) = dish.needs.none(unsafeFoods(rules)::contains)
 
     /**
