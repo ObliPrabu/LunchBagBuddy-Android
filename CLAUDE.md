@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-LunchBag Buddy helps a parent decide what to give their kid (breakfast, lunch, snack, dinner). Shown to people as "LunchBag Buddy" (an app called LunchPick already exists); folders, code names and the app ID `com.obliprabu.lunchpick` keep the old name on purpose, so Firebase keeps working.
+LunchBag Buddy helps a parent decide what to give their kid (breakfast, lunch, snack, dinner). Shown to people as "LunchBag Buddy" (an app called LunchPick already exists); folders and code names keep the old name on purpose. The app ID is `com.obliprabu.lunchbagbuddy` (changed 2026-12-13); the Kotlin package is still `com.obliprabu.lunchpick`.
 
 Android (this folder, Kotlin, Views built in code) and iOS (SwiftUI, xcodegen) in `~/Downloads/LunchPick (iOS version)`. No AI. Meal ideas work offline.
 
