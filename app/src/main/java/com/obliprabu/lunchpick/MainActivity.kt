@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         }
         render()
         Online.checkIn(this)
+        startSync()
         reloadCatalog()
     }
 
@@ -183,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         page.add(plainButton("Sign up") { form = "up"; render(toTop = true) })
         page.add(googleButton(), 8)
         page.add(plainButton("Continue without an account") { enter() }, 20)
-        page.add(centered("Your child's food choices stay on this phone.", 17f, color = R.color.ink_soft), 16)
+        page.add(centered("Sign in to keep your choices on all your devices. Without an account they stay on this one.", 17f, color = R.color.ink_soft), 16)
     }
 
     /** Google's own button, so the logo and wording follow their branding rules. */
@@ -243,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         store.entered = true
         form = null
         Online.checkIn(this)
+        startSync()
         render(toTop = true)
     }
 
@@ -607,6 +609,7 @@ class MainActivity : AppCompatActivity() {
                 add(plainButton("I've confirmed it") { Account.refresh(context) { render() } }, 4, WRAP_CONTENT)
             }
             add(plainButton(if (email == null) "Sign in" else "Sign out") {
+                Sync.stop(store)
                 Account.signOut(context)
                 store.entered = false
                 onDashboard = false
@@ -707,6 +710,20 @@ class MainActivity : AppCompatActivity() {
                 if (onDashboard) render()
             }
         }
+    }
+
+    private fun startSync() {
+        Sync.start(applicationContext, store) {
+            if (!isDestroyed && form == null) {
+                shown = null
+                render()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        Sync.stop(store)
+        super.onDestroy()
     }
 
     /** Picks up foods and dishes the admin added, redrawing only if there is something new. */

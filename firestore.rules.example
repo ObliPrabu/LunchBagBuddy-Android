@@ -28,6 +28,11 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email;
     }
 
+    // Each family's kids and choices. Only that account can see them, not even the admin.
+    match /profiles/{uid} {
+      allow read, write: if isMe(uid);
+    }
+
     match /feedback/{id} {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['uid', 'email', 'text', 'created'])

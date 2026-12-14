@@ -5,7 +5,7 @@ import androidx.appcompat.app.AppCompatDelegate
 
 /** Everything the app remembers, kept on this phone only. */
 class Store(context: Context) {
-    private val prefs = context.getSharedPreferences("lunchpick", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("lunchpick", Context.MODE_PRIVATE)
 
     /** True once someone has signed in or chosen to continue without an account. */
     var entered: Boolean
@@ -98,9 +98,68 @@ class Store(context: Context) {
 
     fun plan(day: String, dish: String?) = prefs.edit().putString(key("plan_$day"), dish).apply()
 
+    // ---- the same on all your devices ----
+
+    /** Everything that follows the account, in the shape iOS uses too. */
+    fun export(): Map<String, Any> = mapOf(
+        "setUp" to setUp,
+        "shopping" to set("shopping").sorted(),
+        "bought" to set("bought").sorted(),
+        "kids" to kids.map { id ->
+            fun list(name: String) = prefs.getStringSet(key(name, id), emptySet()).orEmpty().sorted()
+            mapOf(
+                "id" to id,
+                "name" to name(id),
+                "diet" to (prefs.getString(key("diet", id), null) ?: Diet.EVERYTHING.name).lowercase(),
+                "glutenFree" to prefs.getBoolean(key("glutenFree", id), false),
+                "plan" to LunchPicker.DAYS.mapNotNull { day ->
+                    prefs.getString(key("plan_$day", id), null)?.let { day to it }
+                }.toMap(),
+            ) + LISTS.associateWith { list(it) }
+        },
+    )
+
+    /** Replaces what is on this device with a copy from the account. */
+    fun restore(data: Map<String, Any?>) {
+        val saved = (data["kids"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+        if (saved.isEmpty()) return
+        fun strings(value: Any?) = (value as? List<*>).orEmpty().filterIsInstance<String>().toSet()
+        val edit = prefs.edit()
+        clear(edit)
+        for (kid in saved) {
+            val id = (kid["id"] as? Number)?.toInt() ?: continue
+            (kid["name"] as? String)?.let { edit.putString("name_$id", it) }
+            (kid["diet"] as? String)?.let { edit.putString(key("diet", id), it.uppercase()) }
+            edit.putBoolean(key("glutenFree", id), kid["glutenFree"] == true)
+            LISTS.forEach { edit.putStringSet(key(it, id), strings(kid[it])) }
+            (kid["plan"] as? Map<*, *>)?.forEach { (day, dish) -> edit.putString(key("plan_$day", id), dish as? String) }
+        }
+        edit.putStringSet("kids", saved.mapNotNull { (it["id"] as? Number)?.toInt()?.toString() }.toSet())
+        edit.putStringSet("shopping", strings(data["shopping"]))
+        edit.putStringSet("bought", strings(data["bought"]))
+        edit.putBoolean("setUp", data["setUp"] == true)
+        edit.apply()
+    }
+
+    /** Empties the saved kids and lists, so one account's family never lands in another's. */
+    fun forget() {
+        val edit = prefs.edit()
+        clear(edit)
+        edit.apply()
+    }
+
+    private fun clear(edit: android.content.SharedPreferences.Editor) {
+        for (id in kids) {
+            (PER_KID + LunchPicker.DAYS.map { "plan_$it" }).forEach { edit.remove(key(it, id)) }
+            edit.remove("name_$id")
+        }
+        listOf("kids", "kid", "shopping", "bought", "setUp").forEach { edit.remove(it) }
+    }
+
     val rules get() = Rules(diet, set("blockedFoods"), set("blockedAllergens"))
 
     private companion object {
+        val LISTS = listOf("blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked")
         val PER_KID = setOf("diet", "glutenFree", "blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked")
     }
 }

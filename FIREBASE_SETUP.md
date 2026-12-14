@@ -30,4 +30,6 @@ Before publishing:
 2. Open the Rules tab, replace everything with the contents of `firestore.rules` (next to this file) and press Publish.
 
 Stored online: each signed-in account's email, join date and last use, plus any feedback it sends.
-Diets, allergies and food choices stay on the phone. A privacy policy should say this before publishing.
+Signed-in families' kids (names, diets, allergies, favorites), week plan and shopping list are also saved in
+`profiles/{uid}`, readable only by that account. Without an account they stay on the device. This is information
+about children: a privacy policy must say so, and users need a way to delete it, before publishing.
