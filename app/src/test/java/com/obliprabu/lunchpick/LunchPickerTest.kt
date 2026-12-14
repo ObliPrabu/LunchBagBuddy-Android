@@ -108,6 +108,34 @@ class LunchPickerTest {
     }
 
     @Test
+    fun ratingsChangeTheOrder() {
+        val plain = LunchPicker.ideas(Meal.LUNCH, everything, Rules())
+        val last = plain.last().dish.name
+        val first = plain.first().dish.name
+        val rated = LunchPicker.ideas(Meal.LUNCH, everything, Rules(), liked = setOf(last), disliked = setOf(first))
+        assertEquals(last, rated.first().dish.name)
+        assertEquals(first, rated.last().dish.name)
+    }
+
+    @Test
+    fun weekHasFiveDifferentSafeLunches() {
+        val rules = Rules(Diet.VEGAN, blockedAllergens = setOf("Peanut"))
+        val week = LunchPicker.planWeek(rules, emptySet(), setOf("Chickpea salad"), setOf("Avocado toast"))
+        assertEquals(5, week.map { it.name }.toSet().size)
+        assertEquals("Chickpea salad", week.first().name)
+        assertTrue(week.none { it.name == "Avocado toast" })
+        assertTrue(week.all { LunchPicker.isSafe(it, rules) && "lunch" in it.meals })
+    }
+
+    @Test
+    fun timersComeFromTheStep() {
+        assertEquals(8, LunchPicker.stepMinutes("Boil for the time on the box, usually 8 to 12 minutes."))
+        assertEquals(2, LunchPicker.stepMinutes("Cook 2 more minutes."))
+        assertEquals(60, LunchPicker.stepMinutes("Freeze for about 1 hour until firm."))
+        assertEquals(null, LunchPicker.stepMinutes("Wait 30 seconds."))
+    }
+
+    @Test
     fun dataIsConsistent() {
         assertEquals(LunchData.dishes.size, LunchData.dishes.map { it.name }.toSet().size)
         assertTrue(LunchData.dishes.all { dish -> dish.needs.all(everything::contains) })

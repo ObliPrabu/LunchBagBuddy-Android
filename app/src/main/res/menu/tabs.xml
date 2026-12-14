@@ -1,5 +1,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/tab_meals" android:icon="@drawable/ic_meals" android:title="Meals" />
+    <item android:id="@+id/tab_week" android:icon="@drawable/ic_week" android:title="Week" />
+    <item android:id="@+id/tab_shopping" android:icon="@drawable/ic_cart" android:title="Shopping" />
     <item android:id="@+id/tab_favorites" android:icon="@drawable/ic_heart" android:title="Favorites" />
     <item android:id="@+id/tab_profile" android:icon="@drawable/ic_person" android:title="Profile" />
 </menu>

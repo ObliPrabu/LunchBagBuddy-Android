@@ -36,20 +36,22 @@ import com.google.android.material.textfield.TextInputLayout
  */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var store: Store
+    internal lateinit var store: Store
     private var step = 0
     /** Null on the welcome page, "in" or "up" on the sign-in and sign-up forms. */
     private var form: String? = null
     private var tab = R.id.tab_meals
     /** The dish names on show, or null before anyone has asked for ideas. */
-    private var shown: ArrayList<String>? = null
+    internal var shown: ArrayList<String>? = null
     private var showMore = false
     private var allFoods = false
     /** The dish whose recipe is open, and the lines ticked off on it. */
-    private var cooking: String? = null
-    private var ticked = HashSet<String>()
-    private var scroll: ScrollView? = null
-    private var returnTo = 0
+    internal var cooking: String? = null
+    internal var ticked = HashSet<String>()
+    internal var scroll: ScrollView? = null
+    internal var returnTo = 0
+    internal var timerKey: String? = null
+    internal var timerEndsAt = 0L
     private var onDashboard = false
     private var dashboard: Online.Dashboard? = null
     private var dashboardFailed = false
@@ -74,7 +76,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this) {
             when {
                 !store.entered && form != null -> { form = null; render(toTop = true) }
-                cooking != null -> { cooking = null; render(toTop = true) }
+                cooking != null -> { stopTimer(); cooking = null; render(toTop = true) }
                 onDashboard -> { onDashboard = false; render(toTop = true) }
                 store.entered && !store.setUp && step > 0 -> { step--; render() }
                 store.setUp && tab != R.id.tab_meals -> { tab = R.id.tab_meals; render() }
@@ -99,7 +101,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Redraws the current screen, staying at the same scroll position unless [toTop]. */
-    private fun render(toTop: Boolean = false) {
+    internal fun render(toTop: Boolean = false) {
         val y = if (toTop) 0 else scroll?.scrollY ?: 0
         val page = column().apply { setPadding(dp(20), dp(12), dp(20), dp(28)) }
         page.addView(
@@ -112,6 +114,8 @@ class MainActivity : AppCompatActivity() {
             !store.setUp -> setupScreen(page)
             Catalog.dishes.any { it.name == cooking } -> recipeScreen(page, Catalog.dishes.first { it.name == cooking })
             onDashboard && Account.isAdmin(this) -> dashboardScreen(page)
+            tab == R.id.tab_week -> weekScreen(page)
+            tab == R.id.tab_shopping -> shoppingScreen(page)
             tab == R.id.tab_favorites -> favoritesScreen(page)
             tab == R.id.tab_profile -> profileScreen(page)
             else -> mealsScreen(page)
@@ -128,6 +132,7 @@ class MainActivity : AppCompatActivity() {
                     tab = it.itemId
                     onDashboard = false
                     cooking = null
+                    stopTimer()
                     // Post so the bar isn't rebuilt while it is still handling the tap.
                     post { render(toTop = true) }
                     true
@@ -343,6 +348,8 @@ class MainActivity : AppCompatActivity() {
         ) + store.set("blockedAllergens").sorted().map { "No ${it.lowercase()}" }
         if (tags.isNotEmpty()) page.add(text(tags.joinToString("  •  "), 13f, bold = true, color = R.color.brand), 4)
 
+        kidPicker(page)
+
         page.add(chips(Meal.entries.map { it.name to it.title }, setOf(store.meal.name)) { name ->
             store.meal = Meal.valueOf(name)
             shown = null
@@ -413,7 +420,9 @@ class MainActivity : AppCompatActivity() {
         page.add(plainButton("Surprise me") {
             val ideas = findIdeas()
             val fewest = ideas.firstOrNull()?.missing?.size
-            shown = ArrayList(ideas.filter { it.missing.size == fewest }.shuffled().take(1).map { it.dish.name })
+            val best = ideas.filter { it.missing.size == fewest }
+            val liked = best.filter { it.dish.name !in store.set("disliked") }.ifEmpty { best }
+            shown = ArrayList(liked.shuffled().take(1).map { it.dish.name })
             render()
             showResults()
         })
@@ -445,7 +454,9 @@ class MainActivity : AppCompatActivity() {
     private fun findIdeas(): List<Idea> {
         val unsafe = LunchPicker.unsafeFoods(store.rules)
         val using = (store.set("picked") - unsafe).ifEmpty { store.set("usual") }
-        return LunchPicker.ideas(store.meal, using, store.rules, store.effort, store.cuisine)
+        return LunchPicker.ideas(
+            store.meal, using, store.rules, store.effort, store.cuisine, store.set("liked"), store.set("disliked"),
+        )
     }
 
     /** Brings the first idea into view once the new screen has been laid out. */
@@ -485,12 +496,14 @@ class MainActivity : AppCompatActivity() {
             store.toggle("favorites", dish.name)
             render()
         }, 10, WRAP_CONTENT)
+        dishExtras(this, dish, missing)
     }
 
     // ---- recipe ----
 
     private fun recipeScreen(page: LinearLayout, dish: Dish) {
         fun back() {
+            stopTimer()
             cooking = null
             render()
             scroll?.let { view -> view.post { view.post { view.scrollTo(0, returnTo) } } }
@@ -516,12 +529,15 @@ class MainActivity : AppCompatActivity() {
         }, 14)
         page.add(card {
             addView(text("Instructions", 18f, bold = true))
-            dish.steps.forEachIndexed { index, step -> add(tick("step:$index", "${index + 1}. $step"), 4) }
+            dish.steps.forEachIndexed { index, step ->
+                add(tick("step:$index", "${index + 1}. $step"), 4)
+                LunchPicker.stepMinutes(step)?.let { timerButton(this, "${dish.name}:$index", it) }
+            }
         }, 12)
         page.add(labelWarning(), 16)
         page.add(plainButton("All done!") {
-            toast("Enjoy! \uD83C\uDF89")
             back()
+            askIfTheyLikedIt(dish)
         }, 16)
         page.add(primaryButton("Got everything?") { checkIngredients(dish) }, 8)
     }
@@ -554,6 +570,7 @@ class MainActivity : AppCompatActivity() {
             toast("I couldn't find another one with what you have. Try tapping more foods on Meals.")
             return
         }
+        stopTimer()
         cooking = next.name
         ticked.clear()
         render(toTop = true)
@@ -563,6 +580,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun favoritesScreen(page: LinearLayout) {
         page.add(text("Favorites", 28f, bold = true))
+        kidPicker(page)
         val saved = Catalog.dishes.filter { it.name in store.set("favorites") }
         val safe = saved.filter { LunchPicker.isSafe(it, store.rules) }
         if (saved.isEmpty()) {
@@ -605,7 +623,8 @@ class MainActivity : AppCompatActivity() {
             }, 12)
         }
         feedbackCard(page)
-        page.add(text("How your kid eats", 18f, bold = true), 24)
+        kidsCard(page)
+        page.add(text("How ${store.name(store.kid)} eats", 18f, bold = true), 24)
         dietChoices(page)
         glutenSwitch(page)
         page.add(card {
@@ -796,5 +815,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    internal fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }

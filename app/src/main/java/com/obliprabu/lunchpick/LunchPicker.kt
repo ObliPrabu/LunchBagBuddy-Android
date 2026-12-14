@@ -1,5 +1,7 @@
 package com.obliprabu.lunchpick
 
+import kotlin.random.Random
+
 data class Food(
     val id: String,
     val name: String,
@@ -80,6 +82,28 @@ object LunchPicker {
             .map { it.id }
             .toSet()
 
+    /**
+     * Lunches for Monday to Friday: different dishes, safe for this kid and never
+     * ones they turned down. Liked ones come first, then those needing least
+     * beyond what is normally given. [random] breaks ties so weeks differ.
+     */
+    fun planWeek(rules: Rules, usual: Set<String>, liked: Set<String>, disliked: Set<String>, random: Random = Random): List<Dish> {
+        val unsafe = unsafeFoods(rules)
+        return Catalog.dishes
+            .filter { Meal.LUNCH.id in it.meals && it.needs.none(unsafe::contains) && it.name !in disliked }
+            .shuffled(random)
+            .sortedWith(compareBy<Dish> { it.name !in liked }.thenBy { dish -> dish.needs.count { it !in usual } })
+            .take(DAYS.size)
+    }
+
+    val DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+
+    /** How long to set a timer for a step, or null if it names no time. The lower number, to check early. */
+    fun stepMinutes(step: String): Int? {
+        Regex("""(\d+)(?: (?:to|or) \d+)? (?:more )?minutes?""").find(step)?.let { return it.groupValues[1].toInt() }
+        return if (Regex("""\b1 hour\b""").containsMatchIn(step)) 60 else null
+    }
+
     fun isSafe(dish: Dish, rules: Rules) = dish.needs.none(unsafeFoods(rules)::contains)
 
     /**
@@ -108,6 +132,8 @@ object LunchPicker {
         rules: Rules,
         maxEffort: Int = 3,
         cuisine: Cuisine = Cuisine.ANY,
+        liked: Set<String> = emptySet(),
+        disliked: Set<String> = emptySet(),
     ): List<Idea> {
         val unsafe = unsafeFoods(rules)
         val safePicked = picked - unsafe
@@ -117,7 +143,10 @@ object LunchPicker {
             .map { dish -> Idea(dish, dish.needs.filterNot(safePicked::contains)) }
             .filter { cuisine != Cuisine.ANY || it.missing.size <= MAX_MISSING }
             .sortedWith(
-                compareBy<Idea> { it.missing.size }
+                // What the kid turned down goes last, what they enjoyed comes first.
+                compareBy<Idea> { it.dish.name in disliked }
+                    .thenByDescending { it.dish.name in liked }
+                    .thenBy { it.missing.size }
                     .thenByDescending { it.dish.needs.size - it.missing.size }
                     .thenBy { it.dish.name },
             )

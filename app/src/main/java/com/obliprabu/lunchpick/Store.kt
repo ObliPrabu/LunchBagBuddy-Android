@@ -17,12 +17,12 @@ class Store(context: Context) {
         set(value) = prefs.edit().putBoolean("setUp", value).apply()
 
     var diet: Diet
-        get() = Diet.entries.firstOrNull { it.name == prefs.getString("diet", null) } ?: Diet.EVERYTHING
-        set(value) = prefs.edit().putString("diet", value.name).apply()
+        get() = Diet.entries.firstOrNull { it.name == prefs.getString(key("diet"), null) } ?: Diet.EVERYTHING
+        set(value) = prefs.edit().putString(key("diet"), value.name).apply()
 
     var glutenFree: Boolean
-        get() = prefs.getBoolean("glutenFree", false)
-        set(value) = prefs.edit().putBoolean("glutenFree", value).apply()
+        get() = prefs.getBoolean(key("glutenFree"), false)
+        set(value) = prefs.edit().putBoolean(key("glutenFree"), value).apply()
 
     /** An AppCompatDelegate night mode; "follow the phone" until someone chooses. */
     var theme: Int
@@ -42,13 +42,65 @@ class Store(context: Context) {
         get() = Meal.entries.firstOrNull { it.name == prefs.getString("meal", null) } ?: Meal.LUNCH
         set(value) = prefs.edit().putString("meal", value.name).apply()
 
-    fun set(key: String): Set<String> = prefs.getStringSet(key, emptySet()).orEmpty().toSet()
+    // ---- kids ----
 
-    fun toggle(key: String, id: String) {
-        val values = set(key).toMutableSet()
-        if (!values.remove(id)) values.add(id)
-        prefs.edit().putStringSet(key, values).apply()
+    /** The kid whose answers are showing. The first one is number 0. */
+    var kid: Int
+        get() = prefs.getInt("kid", 0).takeIf { it in kids } ?: kids.first()
+        set(value) = prefs.edit().putInt("kid", value).apply()
+
+    val kids: List<Int> get() = prefs.getStringSet("kids", null)?.map { it.toInt() }?.sorted() ?: listOf(0)
+
+    fun name(id: Int) = prefs.getString("name_$id", null) ?: if (id == 0) "My kid" else "Kid ${id + 1}"
+
+    fun rename(id: Int, name: String) = prefs.edit().putString("name_$id", name).apply()
+
+    /** Adds a kid and switches to them. */
+    fun addKid(name: String) {
+        val id = kids.max() + 1
+        prefs.edit().putStringSet("kids", (kids + id).map { it.toString() }.toSet()).apply()
+        rename(id, name)
+        kid = id
     }
 
+    /** Forgets a kid and everything about them. The last one can't be removed. */
+    fun removeKid(id: Int) {
+        if (kids.size < 2) return
+        val edit = prefs.edit().putStringSet("kids", (kids - id).map { it.toString() }.toSet()).remove("name_$id")
+        (PER_KID + LunchPicker.DAYS.map { "plan_$it" }).forEach { edit.remove(key(it, id)) }
+        edit.apply()
+    }
+
+    // The first kid keeps the plain keys, so nothing saved before kids existed is lost.
+    private fun key(name: String, id: Int = kid) =
+        if (id == 0 || (name !in PER_KID && !name.startsWith("plan_"))) name else "k${id}_$name"
+
+    fun set(name: String): Set<String> = prefs.getStringSet(key(name), emptySet()).orEmpty().toSet()
+
+    fun put(name: String, values: Set<String>) = prefs.edit().putStringSet(key(name), values).apply()
+
+    fun toggle(name: String, id: String) {
+        val values = set(name).toMutableSet()
+        if (!values.remove(id)) values.add(id)
+        put(name, values)
+    }
+
+    /** True for liked, false for turned down, null for no answer. Tapping the same answer again clears it. */
+    fun rating(dish: String) = if (dish in set("liked")) true else if (dish in set("disliked")) false else null
+
+    fun rate(dish: String, liked: Boolean?) {
+        val answer = if (rating(dish) == liked) null else liked
+        put("liked", if (answer == true) set("liked") + dish else set("liked") - dish)
+        put("disliked", if (answer == false) set("disliked") + dish else set("disliked") - dish)
+    }
+
+    fun planned(day: String): String? = prefs.getString(key("plan_$day"), null)
+
+    fun plan(day: String, dish: String?) = prefs.edit().putString(key("plan_$day"), dish).apply()
+
     val rules get() = Rules(diet, set("blockedFoods"), set("blockedAllergens"))
+
+    private companion object {
+        val PER_KID = setOf("diet", "glutenFree", "blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked")
+    }
 }
