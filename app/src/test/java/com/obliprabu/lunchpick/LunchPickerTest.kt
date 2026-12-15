@@ -145,6 +145,35 @@ class LunchPickerTest {
     }
 
     @Test
+    fun budgetDishesExistForEveryMeal() {
+        for (meal in Meal.entries) {
+            val ideas = LunchPicker.ideas(meal, everything, Rules(), budget = true)
+            assertTrue(meal.title, ideas.size >= 3)
+            assertTrue(ideas.all { LunchPicker.isBudget(it.dish) })
+        }
+        assertEquals(5, LunchPicker.planWeek(Rules(), emptySet(), emptySet(), emptySet(), budget = true).size)
+    }
+
+    @Test
+    fun useUpFavoursTheMostOfWhatIsPicked() {
+        val ideas = LunchPicker.useUp(setOf("potato", "chicken", "carrot", "peas"), Rules())
+        assertEquals("Chicken and potatoes", ideas.first().dish.name)
+        assertTrue(ideas.isNotEmpty() && ideas.all { it.missing.size <= LunchPicker.MAX_MISSING })
+        assertTrue(LunchPicker.useUp(setOf("chicken"), Rules(diet = Diet.VEGAN)).isEmpty())
+    }
+
+    @Test
+    fun newFoodsComeBackAfterAFewDays() {
+        val tried = Tried(1, 0, 100)
+        assertEquals(false, tried.due(102))
+        assertEquals(true, tried.due(103))
+        assertEquals(false, Tried(10, 2, 0).due(1000))
+        val again = tried.offer(true, 103)
+        assertEquals(Tried(2, 1, 103), again)
+        assertEquals("kiwi" to again, Tried.decode(again.encode("kiwi")))
+    }
+
+    @Test
     fun dataIsConsistent() {
         assertEquals(LunchData.dishes.size, LunchData.dishes.map { it.name }.toSet().size)
         assertTrue(LunchData.dishes.all { dish -> dish.needs.all(everything::contains) })

@@ -177,10 +177,36 @@ class Store(context: Context) {
         get() = prefs.getBoolean("remind", false)
         set(value) = prefs.edit().putBoolean("remind", value).apply()
 
+    // ---- trying new foods ----
+
+    fun tries(): Map<String, Tried> = set("tries").mapNotNull(Tried::decode).toMap()
+
+    fun offered(food: String, ate: Boolean, today: Long = today()) {
+        val now = (tries()[food] ?: Tried(0, 0, 0)).offer(ate, today)
+        put("tries", set("tries").filterNot { it.startsWith("$food:") }.toSet() + now.encode(food))
+    }
+
+    fun stopTrying(food: String) = put("tries", set("tries").filterNot { it.startsWith("$food:") }.toSet())
+
+    fun today() = System.currentTimeMillis() / 86_400_000L
+
+    /** Household-wide: only show the cheaper dishes. */
+    var budget: Boolean
+        get() = prefs.getBoolean("budget", false)
+        set(value) = prefs.edit().putBoolean("budget", value).apply()
+
+    /** The lunchbox items ticked today; yesterday's ticks are forgotten. */
+    fun packed(): Set<String> = if (prefs.getLong("packedDay", -1) == today()) prefs.getStringSet("packed", emptySet()).orEmpty() else emptySet()
+
+    fun pack(item: String, on: Boolean) {
+        val now = if (on) packed() + item else packed() - item
+        prefs.edit().putLong("packedDay", today()).putStringSet("packed", now).apply()
+    }
+
     val rules get() = Rules(diet, set("blockedFoods"), set("blockedAllergens"))
 
     private companion object {
-        val LISTS = listOf("blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked")
-        val PER_KID = setOf("diet", "glutenFree", "blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked")
+        val LISTS = listOf("blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked", "tries")
+        val PER_KID = setOf("diet", "glutenFree", "blockedFoods", "blockedAllergens", "usual", "favorites", "liked", "disliked", "tries")
     }
 }

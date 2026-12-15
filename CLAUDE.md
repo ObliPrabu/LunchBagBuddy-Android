@@ -39,3 +39,7 @@ Do not start emulators or simulators unless asked.
 - Signed-in parents can share one family: `families/{code}` (12-letter code, rules allow get but not list). `Sync` follows the code stored in `profiles/{uid}.family`.
 - "Delete my data" removes the profile, user record, own feedback, owned family and the sign-in. Keep it covering any new online data.
 - Evening reminder and "Today's lunch" widget read the week plan; unsafe or unknown dishes are left out. The iOS widget gets its text through the app group `group.com.obliprabu.lunchbagbuddy` and is not in the Mac build.
+
+Store paperwork drafts are in `store/` (privacy policy, listing text, data answers, publish checklist). Keep the privacy policy true whenever data stored online changes.
+
+Store paperwork drafts are in `store/` (privacy policy, listing text, data answers, publish checklist). Keep the privacy policy true whenever data stored online changes.

@@ -29,6 +29,28 @@ enum class Diet(val title: String, val detail: String, val excluded: Set<String>
     VEGAN("Vegan", "No meat, fish, dairy or eggs", setOf("meat", "fish", "animal")),
 }
 
+/** How many times a kid has been offered a new food, how often they ate some, and when last. */
+data class Tried(val offered: Int, val ate: Int, val lastDay: Long) {
+    /** Worth offering again: not today, and not given up on. Kids often need a dozen tries. */
+    fun due(today: Long) = offered < MAX_OFFERS && today - lastDay >= GAP_DAYS
+
+    fun offer(ate: Boolean, today: Long) = Tried(offered + 1, this.ate + if (ate) 1 else 0, today)
+
+    /** Saved as one piece of text so it syncs like the other lists. */
+    fun encode(food: String) = "$food:$offered:$ate:$lastDay"
+
+    companion object {
+        const val MAX_OFFERS = 10
+        const val GAP_DAYS = 3
+
+        fun decode(text: String): Pair<String, Tried>? {
+            val parts = text.split(":")
+            if (parts.size != 4) return null
+            return parts[0] to Tried(parts[1].toIntOrNull() ?: return null, parts[2].toIntOrNull() ?: return null, parts[3].toLongOrNull() ?: return null)
+        }
+    }
+}
+
 /** [ANY] shows everything. */
 enum class Cuisine(val id: String, val title: String) {
     ANY("", "Any"),
@@ -73,6 +95,45 @@ data class Idea(val dish: Dish, val missing: List<String>)
 object LunchPicker {
     const val MAX_MISSING = 2
 
+    /** Foods that cost more, so dishes without them are the budget ones. */
+    val PRICEY = setOf(
+        "salmon", "shrimp", "crab", "lamb", "whitefish", "avocado", "mango", "pineapple", "berries",
+        "almondbutter", "falafel", "paneer", "beef", "feta", "mozzarella", "edamame",
+    )
+
+    fun isBudget(dish: Dish) = dish.needs.none(PRICEY::contains)
+
+    /**
+     * Dishes for any meal that use up what is picked, most of it first. For when the
+     * fridge needs clearing rather than a meal needs choosing.
+     */
+    fun useUp(
+        picked: Set<String>,
+        rules: Rules,
+        maxEffort: Int = 3,
+        budget: Boolean = false,
+        liked: Set<String> = emptySet(),
+        disliked: Set<String> = emptySet(),
+    ): List<Idea> {
+        val unsafe = unsafeFoods(rules)
+        val have = picked - unsafe
+        return Catalog.dishes
+            .filter { it.effort <= maxEffort && it.needs.none(unsafe::contains) && (!budget || isBudget(it)) }
+            .filter { dish -> dish.needs.any(have::contains) }
+            .map { dish -> Idea(dish, dish.needs.filterNot(have::contains)) }
+            .filter { it.missing.size <= MAX_MISSING }
+            .sortedWith(
+                compareBy<Idea> { it.dish.name in disliked }
+                    .thenByDescending { it.dish.name in liked }
+                    .thenByDescending { it.dish.needs.size - it.missing.size }
+                    .thenBy { it.missing.size }
+                    .thenBy { it.dish.name },
+            )
+    }
+
+    /** What goes in the lunchbox besides the main dish. */
+    val PACKING = listOf("\uD83E\uDD64 A drink", "\uD83C\uDF4E A fruit", "\uD83C\uDF6A A snack", "\uD83E\uDD44 A spoon or fork", "\uD83E\uDDFB A napkin", "\u2744\uFE0F An ice pack")
+
     fun unsafeFoods(rules: Rules): Set<String> =
         Catalog.foods
             .filter {
@@ -87,10 +148,17 @@ object LunchPicker {
      * ones they turned down. Liked ones come first, then those needing least
      * beyond what is normally given. [random] breaks ties so weeks differ.
      */
-    fun planWeek(rules: Rules, usual: Set<String>, liked: Set<String>, disliked: Set<String>, random: Random = Random): List<Dish> {
+    fun planWeek(
+        rules: Rules,
+        usual: Set<String>,
+        liked: Set<String>,
+        disliked: Set<String>,
+        random: Random = Random,
+        budget: Boolean = false,
+    ): List<Dish> {
         val unsafe = unsafeFoods(rules)
         return Catalog.dishes
-            .filter { Meal.LUNCH.id in it.meals && it.needs.none(unsafe::contains) && it.name !in disliked }
+            .filter { Meal.LUNCH.id in it.meals && it.needs.none(unsafe::contains) && it.name !in disliked && (!budget || isBudget(it)) }
             .shuffled(random)
             .sortedWith(compareBy<Dish> { it.name !in liked }.thenBy { dish -> dish.needs.count { it !in usual } })
             .take(DAYS.size)
@@ -152,11 +220,12 @@ object LunchPicker {
         cuisine: Cuisine = Cuisine.ANY,
         liked: Set<String> = emptySet(),
         disliked: Set<String> = emptySet(),
+        budget: Boolean = false,
     ): List<Idea> {
         val unsafe = unsafeFoods(rules)
         val safePicked = picked - unsafe
         return Catalog.dishes
-            .filter { meal.id in it.meals && it.effort <= maxEffort && it.needs.none(unsafe::contains) }
+            .filter { meal.id in it.meals && it.effort <= maxEffort && it.needs.none(unsafe::contains) && (!budget || isBudget(it)) }
             .filter { if (cuisine == Cuisine.ANY) it.needs.any(safePicked::contains) else cuisine.id in it.cuisines }
             .map { dish -> Idea(dish, dish.needs.filterNot(safePicked::contains)) }
             .filter { cuisine != Cuisine.ANY || it.missing.size <= MAX_MISSING }

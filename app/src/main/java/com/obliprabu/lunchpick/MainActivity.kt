@@ -51,6 +51,31 @@ class MainActivity : AppCompatActivity() {
     internal var scroll: ScrollView? = null
     internal var returnTo = 0
     internal var timerKey: String? = null
+    internal var useUp = false
+    /** The dish a photo is being taken or chosen for. */
+    internal var photoFor: String? = null
+    private lateinit var shot: java.io.File
+    internal val takePhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        photoFor?.takeIf { ok }?.let { Photos.save(this, it, shot) }
+        render()
+    }
+    internal val choosePhoto = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        val dish = photoFor
+        if (uri != null && dish != null) {
+            val copy = java.io.File(cacheDir, "picked.jpg")
+            contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } }
+            Photos.save(this, dish, copy)
+        }
+        render()
+    }
+
+    /** Starts the camera for [dish]. */
+    internal fun launchCamera(dish: String) {
+        photoFor = dish
+        val target = Photos.cameraTarget(this)
+        shot = target.first
+        takePhoto.launch(target.second)
+    }
     internal var timerEndsAt = 0L
     private var onDashboard = false
     private var dashboard: Online.Dashboard? = null
@@ -353,6 +378,15 @@ class MainActivity : AppCompatActivity() {
 
         kidPicker(page)
         page.add(plainButton("\uD83D\uDD0D Search dishes") { searchDishes() }, 8)
+        dueBanner(page)
+        page.add(chips(
+            listOf("budget" to "\uD83D\uDCB0 Budget dishes", "useup" to "\uD83E\uDD61 Use up what I picked (any meal)"),
+            setOfNotNull("budget".takeIf { store.budget }, "useup".takeIf { useUp }),
+        ) {
+            if (it == "budget") store.budget = !store.budget else useUp = !useUp
+            shown = null
+            render()
+        }, 8)
 
         page.add(chips(Meal.entries.map { it.name to it.title }, setOf(store.meal.name)) { name ->
             store.meal = Meal.valueOf(name)
@@ -458,8 +492,11 @@ class MainActivity : AppCompatActivity() {
     private fun findIdeas(): List<Idea> {
         val unsafe = LunchPicker.unsafeFoods(store.rules)
         val using = (store.set("picked") - unsafe).ifEmpty { store.set("usual") }
+        if (useUp) {
+            return LunchPicker.useUp(using, store.rules, store.effort, store.budget, store.set("liked"), store.set("disliked"))
+        }
         return LunchPicker.ideas(
-            store.meal, using, store.rules, store.effort, store.cuisine, store.set("liked"), store.set("disliked"),
+            store.meal, using, store.rules, store.effort, store.cuisine, store.set("liked"), store.set("disliked"), store.budget,
         )
     }
 
@@ -478,6 +515,18 @@ class MainActivity : AppCompatActivity() {
         val foods = Catalog.foods.associateBy { it.id }
         fun label(id: String) = foods.getValue(id).label(store.glutenFree).lowercase()
         addView(text(dish.needs.joinToString(" ") { foods.getValue(it).emoji }, 24f))
+        Photos.load(context, dish.name)?.let { photo ->
+            add(
+                android.widget.ImageView(context).apply {
+                    setImageBitmap(photo)
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    contentDescription = "Photo of ${dish.name}"
+                },
+                8,
+                width = android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            (getChildAt(childCount - 1).layoutParams as LinearLayout.LayoutParams).height = dp(200)
+        }
         add(text(dish.name, 20f, bold = true), 4)
         add(text("\u23F1 About ${LunchPicker.dishMinutes(dish)} min", 14f, color = R.color.ink_soft), 2)
         if (missing != null) {
@@ -630,6 +679,7 @@ class MainActivity : AppCompatActivity() {
             }, 12)
         }
         feedbackCard(page)
+        triesCard(page)
         reminderCard(page)
         familyCard(page)
         kidsCard(page)

@@ -81,6 +81,17 @@ fun MainActivity.dishExtras(card: LinearLayout, dish: Dish, missing: List<String
         store.rate(dish.name, it == "yes")
         render()
     }, 2)
+    add(plainButton(if (Photos.file(context, dish.name).exists()) "\uD83D\uDCF7 Change the photo" else "\uD83D\uDCF7 Add a photo") {
+        AlertDialog.Builder(context).setTitle("Photo of ${dish.name}")
+            .setItems(arrayOf("Take a photo", "Choose from my photos")) { _, which ->
+                if (which == 0) launchCamera(dish.name)
+                else {
+                    photoFor = dish.name
+                    choosePhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+            }
+            .show()
+    }, 6, WRAP_CONTENT)
     if (Meal.LUNCH.id in dish.meals) {
         add(plainButton("Add to my week") {
             AlertDialog.Builder(context).setTitle("Which day?")
@@ -113,9 +124,10 @@ fun MainActivity.weekScreen(page: LinearLayout) {
     page.add(text("This week", 34f, bold = true))
     kidPicker(page)
     page.add(text("School lunches, Monday to Friday.", 17f, color = R.color.ink_soft), 4)
+    packingCard(page)
     page.add(primaryButton("Fill my week") {
         val fill = {
-            val week = LunchPicker.planWeek(store.rules, store.set("usual"), store.set("liked"), store.set("disliked"))
+            val week = LunchPicker.planWeek(store.rules, store.set("usual"), store.set("liked"), store.set("disliked"), budget = store.budget)
             LunchPicker.DAYS.forEachIndexed { i, day -> store.plan(day, week.getOrNull(i)?.name) }
             render()
         }
@@ -347,6 +359,7 @@ fun MainActivity.deleteButton(page: LinearLayout) {
         confirm("Delete your kids, allergies, favorites, week and shopping list? This can't be undone.", "Delete") {
             Sync.stop(store)
             fun finish(message: String) {
+                Photos.deleteAll(this)
                 store.forget()
                 store.family = null
                 Account.signOut(this)
@@ -388,5 +401,74 @@ fun MainActivity.reminderCard(page: LinearLayout) {
             }
         })
         add(text("Around 6 pm: tomorrow's planned lunch.", 15f, color = R.color.ink_soft), 2)
+    }, 12)
+}
+
+// ---- new foods, packing ----
+
+/** Foods that are due to be offered again. */
+fun MainActivity.dueBanner(page: LinearLayout) {
+    val today = store.today()
+    val foods = Catalog.foods.associateBy { it.id }
+    val due = store.tries().filter { it.value.due(today) }.keys.mapNotNull(foods::get)
+    if (due.isEmpty()) return
+    page.add(card {
+        addView(text("Time to offer again", 20f, bold = true))
+        add(text(due.joinToString { "${it.emoji} ${it.name}" } + "\nTap Profile, then Trying new foods, to log how it went.", 16f, color = R.color.ink_soft), 4)
+    }, 8)
+}
+
+fun MainActivity.triesCard(page: LinearLayout) {
+    val today = store.today()
+    val tries = store.tries()
+    val foods = Catalog.foods.associateBy { it.id }
+    page.add(card {
+        addView(text("Trying new foods", 24f, bold = true))
+        add(text("Kids often need 8 to 15 tries before they accept a new food. Offer it every few days, and we'll remind you.", 16f, color = R.color.ink_soft), 4)
+        for ((id, tried) in tries) {
+            val food = foods[id] ?: continue
+            add(text("${food.emoji} ${food.name}", 19f, bold = true), 14)
+            add(text("Offered ${tried.offered} time(s), ate some ${tried.ate}. " + when {
+                tried.offered >= Tried.MAX_OFFERS -> "That's plenty of tries."
+                tried.due(today) -> "Ready to offer again."
+                else -> "Try again in a few days."
+            }, 15f, color = R.color.ink_soft), 2)
+            add(chips(listOf("ate" to "\uD83D\uDE0B Ate some", "no" to "\uD83D\uDE45 Not today"), emptySet()) {
+                store.offered(id, it == "ate")
+                render()
+            }, 4)
+            add(plainButton("Stop trying") { store.stopTrying(id); render() }, 2, WRAP_CONTENT)
+        }
+        add(plainButton("Add a food to try") {
+            val unsafe = LunchPicker.unsafeFoods(store.rules)
+            val choices = Catalog.foods.filter { it.id !in tries && it.id !in unsafe }
+            AlertDialog.Builder(context).setTitle("Which food?")
+                .setItems(choices.map { "${it.emoji} ${it.name}" }.toTypedArray()) { _, i ->
+                    // Starts as if offered a few days ago, so it shows as ready today.
+                    store.put("tries", store.set("tries") + Tried(0, 0, today - Tried.GAP_DAYS).encode(choices[i].id))
+                    render()
+                }
+                .show()
+        }, 12, WRAP_CONTENT)
+    }, 12)
+}
+
+fun MainActivity.packingCard(page: LinearLayout) {
+    val day = schoolDay(0)
+    val main = day?.let { store.lunches(it) }.orEmpty()
+    val packed = store.packed()
+    page.add(card {
+        addView(text("Pack the lunchbox", 22f, bold = true))
+        add(text("Ticks reset every morning.", 15f, color = R.color.ink_soft), 2)
+        val items = main.map { "\uD83C\uDF71 $it" } + LunchPicker.PACKING
+        for (item in items) {
+            add(MaterialCheckBox(context).apply {
+                text = item
+                textSize = 18f
+                isChecked = item in packed
+                setPadding(dp(8), dp(8), 0, dp(8))
+                setOnCheckedChangeListener { _, on -> store.pack(item, on) }
+            }, 2)
+        }
     }, 12)
 }
